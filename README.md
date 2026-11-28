@@ -219,6 +219,28 @@ The skill content lives in this repo at `skills/squeezr/` and imports into
 Overmind as the kit «squeezr» (phase 1: manual kit import through the Overmind
 UI), so agent teams can onboard without reading this README.
 
+### Squeezr Lite
+
+**sqzrlite** is Squeezr's embeddings-free sibling: the same index core — trigram search, Roslyn/tree-sitter symbols, references, repo map — with no semantic layer, no Qdrant and no Ollama. One self-contained binary, zero external services. Built for agents on weak machines, CI runners and air-gapped boxes where the vector stack is not welcome.
+
+Measured on the reference box (32-core Linux; methodology and full tables in `docs/benchmarks/sqzrlite-baseline.md`):
+
+| | sqzrlite | squeezr (exact arms) |
+|---|---|---|
+| index, 150-file fixture | 0.78 s | 1.37 s |
+| `map` cold start | 0.17–0.19 s | 0.37 s |
+| idle with watcher armed | ~69 MB / 0.25 % CPU | 71.8 MB / 0.22 % CPU |
+
+Freshness is model A: the serve process carries an inline watcher, every query ships a staleness verdict with honest healed/stale counts, and a second watcher on the same store refuses — no daemons, no supervisor.
+
+Install on linux-x64 (resolves the latest release):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/summonasync/squeezr/main/scripts/install-release-sqzrlite.sh | bash
+```
+
+or from a checkout: `scripts/install-sqzrlite.sh` builds and links it; `scripts/publish-sqzrlite.sh --pack` produces the release tarball. No compose, no containers, no model downloads.
+
 ## Trade-offs
 
 Read these before you adopt. They are the same weight as the feature list —
