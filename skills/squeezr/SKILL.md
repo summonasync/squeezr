@@ -1,6 +1,6 @@
 ---
 name: squeezr
-description: Set up and operate squeezr, a local hybrid (exact + semantic) code index served to agents over MCP - install the CLI, start the Qdrant/Ollama services, init and index a workspace, register the MCP tools, then query code with code_search, repo_map, expand_span, index_status instead of reading whole files. Use when asked to use or install squeezr, bring up / raise the code index, onboard onto a repository, or do token-cheap code search.
+description: Set up and operate squeezr, a local hybrid (exact + semantic) code index served to agents over MCP - install the CLI, start the Qdrant/Ollama services, init and index a workspace, register the MCP tools, then query code with code_search, repo_map, expand_span, index_status instead of reading whole files. Also covers sqzrlite, the embeddings-free lite sibling (same tools, one binary, no services). Use when asked to use or install squeezr / sqzrlite / sqzr-lite, bring up / raise the code index, onboard onto a repository, or do token-cheap code search.
 ---
 
 # Squeezr — agent onboarding and code search
@@ -684,3 +684,54 @@ Two boundaries of the classifier, so you do not misread a result as a leak:
   pass could not remove itself are queued and drained by
   `squeezr vectors reconcile --apply`. If a human asks why a secret still shows
   up in a raw store file, this is the answer: run `squeezr compact`.
+
+## 8. Lite mode — sqzrlite
+
+sqzrlite is the embeddings-free sibling: the same trigram + symbol index core
+(read path, freshness, secret guard and ignore mechanics all behave as in
+§5–§6), one self-contained binary, zero external dependencies — no Docker, no
+Qdrant, no Ollama, no services step. Built for agents on weak machines, CI
+runners and air-gapped boxes. All seven MCP tool names and parameter shapes
+are identical (`code_search`, `code_pack`, `expand_span`, `find_references`,
+`index_status`, `repo_map`, `symbol_lookup`); the one behavioral difference is
+that lite's `code_search` has no semantic arm — matches come from the exact
+arms only, so paraphrase queries rank weaker than in full squeezr. Lite
+carries its own version line (`sqzrlite --version`), independent of squeezr.
+
+Install (Linux; check first with `sqzrlite --version`, same as §1):
+
+```bash
+# latest release → ~/apps/sqzrlite/<tag> + ~/.local/bin/sqzrlite symlink
+curl -fsSL https://raw.githubusercontent.com/summonasync/squeezr/main/scripts/install-release-sqzrlite.sh | bash
+# or from a checkout: build current main → ~/.local/share/sqzrlite + symlink
+scripts/install-sqzrlite.sh
+```
+
+`--version <tag>` / `--force` behave like the full installer;
+`SQZRLITE_INSTALL_DIR` / `SQZRLITE_BIN_DIR` override the release layout. The
+scripts are the single source of install truth — install evolution changes
+the script, never this skill. Both installers are Linux-only; a Windows
+binary comes from a build box: `scripts/publish-sqzrlite.sh --rid win-x64
+--pack` produces the same release shape for another platform.
+
+Workspace verbs mirror the full CLI minus services/semantic: `init`, `add`,
+`index` (trigram + symbols only — none of the embedding switches), `status`.
+Query twins for use outside an MCP session: `search`, `symbol`, `refs`,
+`map`, `span`, `pack` — flags `--repo`, `--path-glob`, `--prefix`,
+`--language`, `--top-k`, `--max-tokens`, `--kind`, `--json`, plus
+`--workspace <KEY|PATH>` to answer from another store.
+
+MCP registration is manual — lite has no `mcp install` verb and no hook arms.
+Point the client config at the binary over stdio and restart the agent
+session:
+
+```json
+{ "sqzrlite": { "command": "sqzrlite", "args": ["serve"] } }
+```
+
+`serve --watch` keeps the index fresh on file changes (embed-free watcher).
+Watching honors the one-indexer-per-store rule: full squeezr's watch daemon
+and lite's watcher contend for the same store's serve-watch claim — run one
+per workspace. No `fleet`, `stats`, `services` or `hook` verbs in lite:
+per-call freshness (inline reindex or `staleFiles` in tool output) plus a
+manual `sqzrlite index` are the only freshness levers.
